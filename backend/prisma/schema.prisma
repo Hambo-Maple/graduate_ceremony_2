@@ -1,0 +1,145 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ActivityStatus {
+  draft
+  active
+  ended
+  disabled
+}
+
+enum BarrageStatus {
+  pending
+  approved
+  rejected
+  deleted
+}
+
+enum PrizeStatus {
+  active
+  disabled
+}
+
+enum WinnerRecordStatus {
+  valid
+  voided
+}
+
+enum ClaimStatus {
+  unclaimed
+  claimed
+}
+
+model AdminUser {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String
+  role         String   @default("admin")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@map("admin_user")
+}
+
+model Activity {
+  id           String         @id @default(cuid())
+  name         String
+  status       ActivityStatus @default(active)
+  themeConfig  Json?          @map("theme_config")
+  startTime    DateTime?      @map("start_time")
+  endTime      DateTime?      @map("end_time")
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+  participants Participant[]
+  barrages     Barrage[]
+  prizes       Prize[]
+  winners      Winner[]
+
+  @@map("activity")
+}
+
+model Participant {
+  id          String     @id @default(cuid())
+  activityId  String     @map("activity_id")
+  nickname    String
+  phone       String?
+  uniqueKey   String     @map("unique_key")
+  avatarUrl   String?    @map("avatar_url")
+  extraInfo   Json?      @map("extra_info")
+  isBlocked   Boolean    @default(false) @map("is_blocked")
+  joinedAt    DateTime   @default(now()) @map("joined_at")
+  activity    Activity   @relation(fields: [activityId], references: [id])
+  barrages    Barrage[]
+  winners     Winner[]
+
+  @@unique([activityId, uniqueKey])
+  @@index([activityId])
+  @@map("participant")
+}
+
+model Barrage {
+  id            String        @id @default(cuid())
+  activityId    String        @map("activity_id")
+  participantId String        @map("participant_id")
+  content       String
+  status        BarrageStatus @default(approved)
+  displayedAt   DateTime?     @map("displayed_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  activity      Activity      @relation(fields: [activityId], references: [id])
+  participant   Participant   @relation(fields: [participantId], references: [id])
+
+  @@index([activityId, createdAt])
+  @@map("barrage")
+}
+
+model Prize {
+  id          String      @id @default(cuid())
+  activityId  String      @map("activity_id")
+  name        String
+  level       String?
+  imageUrl    String?     @map("image_url")
+  winnerCount Int         @map("winner_count")
+  drawnCount  Int         @default(0) @map("drawn_count")
+  sortOrder   Int         @default(0) @map("sort_order")
+  status      PrizeStatus @default(active)
+  activity    Activity    @relation(fields: [activityId], references: [id])
+  winners     Winner[]
+
+  @@index([activityId, sortOrder])
+  @@map("prize")
+}
+
+model Winner {
+  id            String             @id @default(cuid())
+  activityId    String             @map("activity_id")
+  prizeId       String?            @map("prize_id")
+  participantId String             @map("participant_id")
+  drawTime      DateTime           @default(now()) @map("draw_time")
+  operatorId    String?            @map("operator_id")
+  claimStatus   ClaimStatus        @default(unclaimed) @map("claim_status")
+  recordStatus  WinnerRecordStatus @default(valid) @map("record_status")
+  activity      Activity           @relation(fields: [activityId], references: [id])
+  prize         Prize?             @relation(fields: [prizeId], references: [id])
+  participant   Participant        @relation(fields: [participantId], references: [id])
+
+  @@index([activityId])
+  @@index([prizeId])
+  @@map("winner")
+}
+
+model OperationLog {
+  id         String   @id @default(cuid())
+  type       String
+  actorId    String?  @map("actor_id")
+  activityId String?  @map("activity_id")
+  payload    Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([activityId, createdAt])
+  @@map("operation_log")
+}

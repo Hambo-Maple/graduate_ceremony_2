@@ -1,0 +1,20 @@
+{
+  "name": "barrage-lottery-system",
+  "version": "0.1.0",
+  "private": true,
+  "description": "网页弹幕抽奖系统",
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace frontend",
+    "dev:frontend": "npm run dev --workspace frontend",
+    "dev:backend": "npm run start:dev --workspace backend",
+    "build": "npm run build --workspace frontend && npm run build --workspace backend",
+    "start": "npm run start:prod --workspace backend"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
