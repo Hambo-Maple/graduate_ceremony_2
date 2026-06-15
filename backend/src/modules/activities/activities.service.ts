@@ -59,6 +59,18 @@ export class ActivitiesService {
     return { ok: true };
   }
 
+  async clearRuntimeData(activityId: string) {
+    await this.get(activityId);
+    await this.prisma.$transaction([
+      this.prisma.operationLog.deleteMany({ where: { activityId } }),
+      this.prisma.winner.deleteMany({ where: { activityId } }),
+      this.prisma.barrage.deleteMany({ where: { activityId } }),
+      this.prisma.participant.deleteMany({ where: { activityId } }),
+      this.prisma.prize.updateMany({ where: { activityId }, data: { drawnCount: 0 } }),
+    ]);
+    return { ok: true };
+  }
+
   async screen(activityId: string) {
     const activity = await this.get(activityId);
     const [participantCount, barrageCount, prizes, winners, barrages] = await Promise.all([

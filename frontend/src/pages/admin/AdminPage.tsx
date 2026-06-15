@@ -1,57 +1,36 @@
 import {
   Button,
-  Form,
-  Input,
-  InputNumber,
   message,
   Modal,
   Popconfirm,
-  Select,
   Space,
   Table,
   Tag,
 } from "antd";
-import { ExternalLink, Monitor, Smartphone } from "lucide-react";
+import { MessageSquareText, Monitor, RefreshCcw, Smartphone, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { FloralBackground } from "../../components/FloralBackground";
 import {
   Activity,
+  AdminBarrageMessage,
+  clearActivityRuntimeData,
   createActivity,
-  createPrize,
-  deleteActivity,
-  drawLottery,
+  drawOne,
   getActivities,
-  getScreen,
+  getBarrages,
   getWinners,
-  Prize,
-  updateActivity,
-  updateActivityStatus,
   voidWinner,
   Winner,
 } from "../../services/api";
 
-const statusOptions = [
-  { label: "草稿", value: "draft" },
-  { label: "进行中", value: "active" },
-  { label: "已结束", value: "ended" },
-  { label: "已停用", value: "disabled" },
-];
-
-const statusColor: Record<string, string> = {
-  draft: "default",
-  active: "green",
-  ended: "blue",
-  disabled: "red",
-};
+const CEREMONY_NAME = "见夏如晤";
 
 export function AdminPage() {
-  const [activityForm] = Form.useForm();
-  const [editForm] = Form.useForm();
   const [activities, setActivities] = useState<Activity[]>([]);
   const [activityId, setActivityId] = useState<string>();
-  const [prizes, setPrizes] = useState<Prize[]>([]);
   const [winners, setWinners] = useState<Winner[]>([]);
-  const [editing, setEditing] = useState(false);
+  const [barrages, setBarrages] = useState<AdminBarrageMessage[]>([]);
+  const [barrageModalOpen, setBarrageModalOpen] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const activeActivity = useMemo(
@@ -71,11 +50,8 @@ export function AdminPage() {
           : list[0]?.id;
       setActivityId(nextActivityId);
       if (nextActivityId) {
-        const screen = await getScreen(nextActivityId);
-        setPrizes(screen.prizes);
         setWinners(await getWinners(nextActivityId));
       } else {
-        setPrizes([]);
         setWinners([]);
       }
     } finally {
@@ -89,55 +65,33 @@ export function AdminPage() {
 
   useEffect(() => {
     if (!activityId) return;
-    getScreen(activityId).then((screen) => setPrizes(screen.prizes));
     getWinners(activityId).then(setWinners);
   }, [activityId]);
 
-  function openEdit() {
-    if (!activeActivity) return;
-    editForm.setFieldsValue({ name: activeActivity.name });
-    setEditing(true);
-  }
-
-  async function handleCreateActivity(values: { name: string }) {
-    const activity = await createActivity(values.name);
-    message.success("活动已创建");
-    activityForm.resetFields();
+  async function handleEnsureActivity() {
+    const activity = await createActivity(CEREMONY_NAME);
+    message.success("见夏如晤活动已创建");
     await load(activity.id);
   }
 
-  async function handleUpdateActivity(values: { name: string }) {
+  async function handleClearRuntimeData() {
     if (!activityId) return;
-    await updateActivity(activityId, values);
-    message.success("活动已更新");
-    setEditing(false);
+    await clearActivityRuntimeData(activityId);
+    message.success("现场数据已清空");
+    setBarrages([]);
     await load(activityId);
   }
 
-  async function handleStatusChange(status: string) {
+  async function handleOpenBarrages() {
     if (!activityId) return;
-    await updateActivityStatus(activityId, status);
-    message.success("活动状态已更新");
-    await load(activityId);
+    const items = await getBarrages(activityId);
+    setBarrages(items);
+    setBarrageModalOpen(true);
   }
 
-  async function handleDeleteActivity() {
+  async function handleDrawOne() {
     if (!activityId) return;
-    await deleteActivity(activityId);
-    message.success("活动已删除");
-    await load(null);
-  }
-
-  async function handleCreatePrize(values: { name: string; winnerCount: number }) {
-    if (!activityId) return;
-    await createPrize(activityId, values);
-    message.success("奖品已创建");
-    await load(activityId);
-  }
-
-  async function handleDraw(values: { prizeId: string }) {
-    if (!activityId) return;
-    const result = await drawLottery(activityId, values.prizeId);
+    const result = await drawOne(activityId);
     message.success(`中奖：${result.winners.map((winner) => winner.nickname).join("、")}`);
     await load(activityId);
   }
@@ -158,8 +112,7 @@ export function AdminPage() {
       <header className="topbar">
         <div>
           <p className="eyebrow">ADMIN CONSOLE</p>
-          <h1>管理后台</h1>
-          <p>{activeActivity ? `当前活动：${activeActivity.name}` : "请先创建活动"}</p>
+          <h1>见夏如晤控制台</h1>
         </div>
         <div className="actions">
           {activityId && (
@@ -170,9 +123,6 @@ export function AdminPage() {
               <Button href={`/mobile/${activityId}`} target="_blank" icon={<Smartphone size={16} />}>
                 手机端
               </Button>
-              <Button href={`/screen/${activityId}`} target="_blank" type="primary" icon={<ExternalLink size={16} />}>
-                现场入口
-              </Button>
             </>
           )}
         </div>
@@ -180,81 +130,37 @@ export function AdminPage() {
 
       <section className="admin-grid">
         <div className="panel">
-          <h2>活动</h2>
-          <Form form={activityForm} layout="vertical" onFinish={handleCreateActivity}>
-            <Form.Item name="name" label="活动名称" rules={[{ required: true }]}>
-              <Input />
-            </Form.Item>
-            <Button type="primary" htmlType="submit">
-              创建活动
-            </Button>
-          </Form>
-
-          <Select
-            className="full control-gap"
-            value={activityId}
-            onChange={setActivityId}
-            loading={loading}
-            options={activities.map((activity) => ({ label: activity.name, value: activity.id }))}
-          />
-
-          {activeActivity && (
+          <h2>活动准备</h2>
+          {activeActivity ? (
             <div className="activity-tools">
-              <Tag color={statusColor[activeActivity.status]}>{activeActivity.status}</Tag>
-              <Select
-                className="full"
-                value={activeActivity.status}
-                options={statusOptions}
-                onChange={handleStatusChange}
-              />
               <Space wrap>
-                <Button onClick={openEdit}>编辑活动</Button>
                 <Popconfirm
-                  title="确认删除活动？"
-                  description="删除后会同时删除该活动的用户、弹幕、奖品和中奖记录。"
-                  okText="删除"
+                  title="确认清空现场数据？"
+                  description="会删除报名用户、弹幕、中奖记录和操作日志，让大屏回到干净状态。"
+                  okText="清空"
                   cancelText="取消"
-                  onConfirm={handleDeleteActivity}
+                  onConfirm={handleClearRuntimeData}
                 >
-                  <Button danger>删除活动</Button>
+                  <Button danger icon={<RefreshCcw size={16} />}>清空现场数据</Button>
                 </Popconfirm>
+                <Button icon={<MessageSquareText size={16} />} onClick={handleOpenBarrages}>
+                  查看所有弹幕消息
+                </Button>
               </Space>
             </div>
+          ) : (
+            <Button type="primary" loading={loading} onClick={handleEnsureActivity}>
+              创建见夏如晤活动
+            </Button>
           )}
         </div>
 
         <div className="panel">
-          <h2>奖品</h2>
-          <Form layout="vertical" onFinish={handleCreatePrize}>
-            <Form.Item name="name" label="奖品名称" rules={[{ required: true }]}>
-              <Input />
-            </Form.Item>
-            <Form.Item name="winnerCount" label="中奖人数" initialValue={1} rules={[{ required: true }]}>
-              <InputNumber min={1} className="full" />
-            </Form.Item>
-            <Button type="primary" htmlType="submit" disabled={!activityId}>
-              添加奖品
-            </Button>
-          </Form>
-        </div>
-
-        <div className="panel">
-          <h2>抽奖</h2>
-          <Form layout="vertical" onFinish={handleDraw}>
-            <Form.Item name="prizeId" label="选择奖项" rules={[{ required: true }]}>
-              <Select
-                options={prizes.map((prize) => ({
-                  label: `${prize.name}，剩余 ${prize.winnerCount - prize.drawnCount}`,
-                  value: prize.id,
-                  disabled: prize.winnerCount <= prize.drawnCount,
-                }))}
-              />
-            </Form.Item>
-            <Button type="primary" htmlType="submit" disabled={!activityId}>
-              开始抽奖
-            </Button>
-          </Form>
-          <p>系统会自动排除当前活动已中奖用户。</p>
+          <h2>抽人</h2>
+          <Button type="primary" size="large" disabled={!activityId} icon={<Sparkles size={18} />} onClick={handleDrawOne}>
+            抽一个人
+          </Button>
+          <p>不设置奖品，系统会自动排除当前活动已经中过的人。</p>
         </div>
       </section>
 
@@ -265,8 +171,7 @@ export function AdminPage() {
           dataSource={winners}
           pagination={false}
           columns={[
-            { title: "奖项", dataIndex: "prizeName" },
-            { title: "昵称", dataIndex: "nickname" },
+            { title: "中奖者", dataIndex: "nickname" },
             { title: "手机号", dataIndex: "maskedPhone" },
             {
               title: "状态",
@@ -309,18 +214,27 @@ export function AdminPage() {
       </section>
 
       <Modal
-        title="编辑活动"
-        open={editing}
-        onCancel={() => setEditing(false)}
-        onOk={() => editForm.submit()}
-        okText="保存"
-        cancelText="取消"
+        title="所有弹幕消息"
+        open={barrageModalOpen}
+        onCancel={() => setBarrageModalOpen(false)}
+        footer={null}
+        width={860}
       >
-        <Form form={editForm} layout="vertical" onFinish={handleUpdateActivity}>
-          <Form.Item name="name" label="活动名称" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-        </Form>
+        <Table
+          rowKey="id"
+          dataSource={barrages}
+          pagination={{ pageSize: 8 }}
+          columns={[
+            { title: "发送人", dataIndex: ["participant", "nickname"], width: 140 },
+            { title: "内容", dataIndex: "content" },
+            {
+              title: "发送时间",
+              dataIndex: "createdAt",
+              width: 220,
+              render: (value: string) => new Date(value).toLocaleString("zh-CN"),
+            },
+          ]}
+        />
       </Modal>
     </main>
   );

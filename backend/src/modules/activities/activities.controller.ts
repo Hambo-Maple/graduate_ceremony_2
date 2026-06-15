@@ -32,6 +32,11 @@ export class ActivitiesController {
     return this.activities.delete(activityId);
   }
 
+  @Delete("admin/activities/:activityId/runtime-data")
+  clearRuntimeData(@Param("activityId") activityId: string) {
+    return this.activities.clearRuntimeData(activityId);
+  }
+
   @Get("activities/:activityId")
   get(@Param("activityId") activityId: string) {
     return this.activities.get(activityId);

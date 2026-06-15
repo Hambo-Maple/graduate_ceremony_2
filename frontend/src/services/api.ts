@@ -40,6 +40,14 @@ export interface BarrageMessage {
   createdAt?: string;
 }
 
+export interface AdminBarrageMessage {
+  id: string;
+  content: string;
+  status: string;
+  createdAt: string;
+  participant: Participant;
+}
+
 export async function getActivities() {
   const { data } = await http.get<Activity[]>("/admin/activities");
   return data;
@@ -62,6 +70,11 @@ export async function updateActivityStatus(activityId: string, status: string) {
 
 export async function deleteActivity(activityId: string) {
   const { data } = await http.delete<{ ok: boolean }>(`/admin/activities/${activityId}`);
+  return data;
+}
+
+export async function clearActivityRuntimeData(activityId: string) {
+  const { data } = await http.delete<{ ok: boolean }>(`/admin/activities/${activityId}/runtime-data`);
   return data;
 }
 
@@ -89,6 +102,11 @@ export async function joinActivity(activityId: string, payload: { nickname: stri
 
 export async function sendBarrage(activityId: string, payload: { participantId: string; content: string }) {
   const { data } = await http.post(`/activities/${activityId}/barrages`, payload);
+  return data;
+}
+
+export async function getBarrages(activityId: string) {
+  const { data } = await http.get<AdminBarrageMessage[]>(`/admin/activities/${activityId}/barrages`);
   return data;
 }
 
